@@ -44,8 +44,8 @@
 * Private constant and macro definitions using #define
 *****************************************************************************/
 #define FTS_DRIVER_NAME                     "fts_ts"
-#define INTERVAL_READ_REG                   100  //unit:ms
-#define TIMEOUT_READ_REG                    1000 //unit:ms
+#define INTERVAL_READ_REG                   50  //unit:ms
+#define TIMEOUT_READ_REG                    200 //unit:ms
 #if FTS_POWER_SOURCE_CUST_EN
 #define FTS_VTG_MIN_UV                      2600000
 #define FTS_VTG_MAX_UV                      3300000
@@ -91,7 +91,10 @@ int fts_wait_tp_to_valid(struct i2c_client *client)
             return 0;
         }
         cnt++;
-        msleep(INTERVAL_READ_REG);
+        if (ret == -107)
+            msleep(10);
+        else
+            msleep(INTERVAL_READ_REG);
     } while ((cnt * INTERVAL_READ_REG) < TIMEOUT_READ_REG);
 
     return -EIO;
@@ -1707,6 +1710,13 @@ static int fts_ts_resume(struct device *dev)
 
     fts_release_all_finger();
 
+#if FTS_GESTURE_EN
+    if (focaltech_gesture_enable == 1) {
+        fts_irq_disable();
+        msleep(30);
+    }
+#endif
+
 #if FTS_POWER_SOURCE_CUST_EN
     fts_power_source_ctrl(ts_data, ENABLE);
 #if FTS_PINCTRL_EN
@@ -1718,6 +1728,9 @@ static int fts_ts_resume(struct device *dev)
         fts_reset_proc(200);
     }
 
+    fts_wait_tp_to_valid(ts_data->client);
+    msleep(10);
+
     fts_tp_state_recovery(ts_data->client);
 
 #if FTS_ESDCHECK_EN
@@ -1725,7 +1738,10 @@ static int fts_ts_resume(struct device *dev)
 #endif
 
 #if FTS_GESTURE_EN
-    fts_gesture_resume(ts_data->client);
+    if (focaltech_gesture_enable == 1) {
+        msleep(10);
+        fts_gesture_resume(ts_data->client);
+    }
 #endif
 
     ts_data->suspended = false;
